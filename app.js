@@ -1,6 +1,6 @@
 // Anotar con teclado, resumen y presupuesto como el Excel de fer.
 // Montos siempre en centavos de dólar.
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v51';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
   'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -317,9 +317,9 @@ function pintarMes() {
   const m = estado.mes;
   document.querySelectorAll('.mes-nombre').forEach(h =>
     h.textContent = `${MESES[m.getMonth()]} ${m.getFullYear()}`);
-  // En Anotar y Proyección no se pasa del mes actual.
+  // En Anotar, Proyección e Inventario no se pasa del mes actual.
   const actual = esMesActual();
-  document.querySelectorAll('#vista-anotar [data-mes="1"], #vista-ajustes [data-mes="1"]').forEach(b => { b.disabled = actual; });
+  document.querySelectorAll('#vista-anotar [data-mes="1"], #vista-ajustes [data-mes="1"], #vista-inventario [data-mes="1"]').forEach(b => { b.disabled = actual; });
   document.body.classList.toggle('mes-pasado', !actual);
   $('volver-hoy').hidden = actual;
   $('volver-hoy').textContent = `Anotando en ${nombreMes(m)} · Volver a hoy`;
@@ -983,7 +983,7 @@ async function pintarPendientes() {
 // ---------- Navegación ----------
 
 async function pintarInventario() {
-  Inventario.pintar(estado.espacio, 'inventario');
+  Inventario.pintar(estado.espacio, 'inventario', mesDe(estado.mes));
 }
 
 function repintar() {
@@ -1000,7 +1000,7 @@ function repintar() {
 function mostrar(vista) {
   estado.vista = vista;
   // Anotar y Proyección no van a meses futuros: si venías de uno, vuelve al actual.
-  if ((vista === 'anotar' || vista === 'ajustes') && estado.mes > new Date()) estado.mes = new Date();
+  if ((vista === 'anotar' || vista === 'ajustes' || vista === 'inventario') && estado.mes > new Date()) estado.mes = new Date();
   document.querySelectorAll('.vista').forEach(v => v.classList.toggle('activa', v.id === 'vista-' + vista));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('activo', b.dataset.vista === vista));
   repintar();

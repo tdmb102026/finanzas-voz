@@ -67,7 +67,10 @@ const Inventario = (() => {
     return item;
   }
 
-  async function pintar(negocio, padre = 'inventario') {
+  // Mes que se mira (fer, 2026-12-10: "ver por meses como en Movimientos y Resumen"). Lo pone app.js con la barra ‹ mes ›.
+  let mesVisto = '';
+  async function pintar(negocio, padre = 'inventario', mesElegido) {
+    if (mesElegido !== undefined) mesVisto = mesElegido;
     await sincronizar(negocio);
     const todos = await porNegocio(negocio);
     const $div = $(padre);
@@ -106,11 +109,22 @@ const Inventario = (() => {
     }
 
     // Resumen de lo que se está viendo (todo o un grupo).
-    const mes = fechaLocal().slice(0, 7);
+    const hoyMes = fechaLocal().slice(0, 7);
+    const mes = mesVisto && mesVisto <= hoyMes ? mesVisto : hoyMes;
+    const esteMes = mes === hoyMes;
+    const MESES_INV = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const nombreDelMes = MESES_INV[Number(mes.slice(5, 7)) - 1] + (mes.slice(0, 4) !== hoyMes.slice(0, 4) ? ' ' + mes.slice(0, 4) : '');
+    const enMes = esteMes ? 'este mes' : 'en ' + nombreDelMes;
+    const EnMes = esteMes ? 'Este mes' : 'En ' + nombreDelMes;
+    // Stock al cerrar un mes pasado: inicial ± lo que pasó hasta el último día de ese mes.
+    const finMes = mes + '-31';
+    const stockEn = item => esteMes ? item.stockActual : Math.max(0, item.historial
+      .filter(h => String(h.fecha).slice(0, 10) <= finMes)
+      .reduce((a, h) => a + (h.tipo === 'compra' ? h.cantidad : -h.cantidad), item.stockInicial));
     const vendidas = item => item.historial.filter(h => h.tipo === 'venta' && String(h.fecha).startsWith(mes))
       .reduce((a, h) => a + h.cantidad, 0);
     const solo = items.length === 1 && porPartes(items[0]) > 1 ? items[0] : null;
-    const total = solo ? cuanto(solo, solo.stockActual) : items.reduce((a, x) => a + Math.floor(x.stockActual / porPartes(x)), 0);
+    const total = solo ? cuanto(solo, stockEn(solo)) : items.reduce((a, x) => a + Math.floor(stockEn(x) / porPartes(x)), 0);
     const vendidasMes = solo ? cuanto(solo, vendidas(solo)) : items.reduce((a, x) => a + Math.floor(vendidas(x) / porPartes(x)), 0);
     const bajos = items.filter(x => x.stockActual <= x.stockMinimo);
     // Plata por producto: ventas menos gastos (envíos, etc.) que nombran el producto. Un combo se reparte por unidades.
@@ -134,9 +148,9 @@ const Inventario = (() => {
     const $res = document.createElement('div');
     $res.className = 'inventario-resumen';
     $res.innerHTML = `
-      <div><strong>${total}</strong><small>${solo ? "en bodega" : "unidades en bodega"}</small></div>
-      <div><strong>${vendidasMes}</strong><small>vendidas este mes</small></div>
-      <div><strong>${dinero(netoMes)}</strong><small>ganado este mes</small></div>
+      <div><strong>${total}</strong><small>${esteMes ? (solo ? "en bodega" : "unidades en bodega") : 'quedaban al cerrar ' + nombreDelMes}</small></div>
+      <div><strong>${vendidasMes}</strong><small>vendidas ${enMes}</small></div>
+      <div><strong>${dinero(netoMes)}</strong><small>ganado ${enMes}</small></div>
       <div><strong class="${bajos.length ? 'stock-bajo' : ''}">${bajos.length}</strong><small>con stock bajo</small></div>`;
     $div.appendChild($res);
     const $todo = document.createElement('button');
@@ -199,7 +213,7 @@ const Inventario = (() => {
           </div>
           <div class="inv-barra${alerta ? ' baja' : ''}"><i style="width:${pct}%"></i></div>
           <div class="inv-pie">
-            <p class="inventario-vendidas">Vendidas este mes: ${c(vendidas(item))} · <b class="inv-plata">${dinero(pl.ventasMes - pl.gastosMes)}</b>${alerta ? '<br>⚠️ stock bajo' : ''}</p>
+            <p class="inventario-vendidas">Vendidas ${enMes}: ${c(vendidas(item))} · <b class="inv-plata">${dinero(pl.ventasMes - pl.gastosMes)}</b>${alerta ? '<br>⚠️ stock bajo' : ''}</p>
             <span class="inv-paso">
               <button type="button" class="inv-uno" data-id="${escapar(item.id)}" data-tipo="venta" aria-label="Sacar uno">−</button>
               <button type="button" class="inv-uno" data-id="${escapar(item.id)}" data-tipo="compra" aria-label="Agregar uno">+</button>
@@ -216,7 +230,7 @@ const Inventario = (() => {
           </div>
           ${p > 1 ? `<p class="nota">1 ${escapar(palabrasLista(item.unidad)[0] || 'entero')} = ${p} ${escapar(plural(palabrasLista(item.parte)[0] || 'parte', p))}. El gráfico y los − / + van de a ${escapar(palabrasLista(item.parte)[0] || 'parte')}.</p>` : ''}
           <div class="inv-ganancia">
-            <div><small>Este mes</small><span>Ventas <b>${dinero(pl.ventasMes)}</b></span><span>Envíos y gastos <b>−${dinero(pl.gastosMes)}</b></span><span class="neto">Ganaste <b>${dinero(pl.ventasMes - pl.gastosMes)}</b></span></div>
+            <div><small>${EnMes}</small><span>Ventas <b>${dinero(pl.ventasMes)}</b></span><span>Envíos y gastos <b>−${dinero(pl.gastosMes)}</b></span><span class="neto">Ganaste <b>${dinero(pl.ventasMes - pl.gastosMes)}</b></span></div>
             <div><small>Desde que empezaste</small><span>Ventas <b>${dinero(pl.ventas)}</b></span><span>Envíos y gastos <b>−${dinero(pl.gastos)}</b></span><span class="neto">Ganaste <b>${dinero(pl.ventas - pl.gastos)}</b></span></div>
           </div>
           <p class="nota">${dura === null ? 'Sin ventas en los últimos 30 días.' : `A este ritmo te alcanza para unos <strong>${dura} días</strong>.`}</p>
